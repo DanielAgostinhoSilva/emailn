@@ -1,7 +1,7 @@
-package entities
+package campaign
 
 import (
-	"emailn/internal/domain/campaing/vo"
+	"emailn/internal/commons/domain/vo"
 	"errors"
 	"fmt"
 	"strings"
