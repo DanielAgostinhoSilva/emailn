@@ -47,10 +47,36 @@ func NewCampaign(
 	name string,
 	contacts []string,
 	content string,
+) (*Campaign, error) {
+	now := time.Now().UTC()
+	return buildCampaign(uuid.NewString(), name, contacts, content, now, now)
+}
+
+// RestoreCampaign reconstrói uma campanha já existente (ex.: carregada do banco),
+// preservando id e datas originais.
+func RestoreCampaign(
+	id string,
+	name string,
+	contacts []string,
+	content string,
 	createdAt time.Time,
 	updatedAt time.Time,
 ) (*Campaign, error) {
-	idVo, err := vo.NewID(uuid.NewString())
+	if updatedAt.Before(createdAt) {
+		return nil, errors.New("campaign.updatedAt: cannot be before createdAt")
+	}
+	return buildCampaign(id, name, contacts, content, createdAt.UTC(), updatedAt.UTC())
+}
+
+func buildCampaign(
+	id string,
+	name string,
+	contacts []string,
+	content string,
+	createdAt time.Time,
+	updatedAt time.Time,
+) (*Campaign, error) {
+	idVo, err := vo.NewID(id)
 	if err != nil {
 		return nil, fmt.Errorf("campaign.id: %w", err)
 	}
@@ -78,9 +104,6 @@ func NewCampaign(
 	contentVo, err := vo.NewEmailContent(content)
 	if err != nil {
 		return nil, fmt.Errorf("campaign.content: %w", err)
-	}
-	if updatedAt.Before(createdAt) {
-		return nil, errors.New("campaign.updatedAt: cannot be before createdAt")
 	}
 	return &Campaign{
 		id:        *idVo,
