@@ -5,19 +5,19 @@ import (
 	"net/mail"
 )
 
-type Contact struct {
+type Email struct {
 	value string
 }
 
-func (c Contact) Value() string {
-	return c.value
+func (e Email) Value() string {
+	return e.value
 }
 
-func NewContact(value string) (*Contact, error) {
+func NewEmail(value string) (*Email, error) {
 	address, err := mail.ParseAddress(value)
 	if err != nil || address.Address != value {
 		return nil, domain.NewValidationError("contact must be a valid email address")
 	}
 
-	return &Contact{value: value}, nil
+	return &Email{value: value}, nil
 }

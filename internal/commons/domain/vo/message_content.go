@@ -2,18 +2,18 @@ package vo
 
 import "emailn/internal/commons/domain"
 
-type EmailContent struct {
+type MessageContent struct {
 	value string
 }
 
-func (e EmailContent) Value() string {
+func (e MessageContent) Value() string {
 	return e.value
 }
 
-func NewEmailContent(value string) (*EmailContent, error) {
+func NewMessageContent(value string) (*MessageContent, error) {
 	if value == "" {
 		return nil, domain.NewValidationError("email content is required")
 	}
 
-	return &EmailContent{value: value}, nil
+	return &MessageContent{value: value}, nil
 }

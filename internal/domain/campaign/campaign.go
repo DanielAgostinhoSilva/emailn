@@ -13,8 +13,8 @@ import (
 type Campaign struct {
 	id        vo.ID
 	name      vo.Name
-	contacts  []vo.Contact
-	content   vo.EmailContent
+	contacts  []vo.Email
+	content   vo.MessageContent
 	createdAt time.Time
 	updatedAt time.Time
 }
@@ -27,11 +27,11 @@ func (c Campaign) Name() vo.Name {
 	return c.name
 }
 
-func (c Campaign) Contacts() []vo.Contact {
+func (c Campaign) Contacts() []vo.Email {
 	return c.contacts
 }
 
-func (c Campaign) Content() vo.EmailContent {
+func (c Campaign) Content() vo.MessageContent {
 	return c.content
 }
 
@@ -87,10 +87,10 @@ func buildCampaign(
 	if len(contacts) == 0 {
 		return nil, domain.NewValidationError("campaign.contacts: at least one contact is required")
 	}
-	contactsVo := make([]vo.Contact, 0, len(contacts))
+	contactsVo := make([]vo.Email, 0, len(contacts))
 	seen := make(map[string]struct{}, len(contacts))
 	for i, contact := range contacts {
-		contactVo, err := vo.NewContact(contact)
+		contactVo, err := vo.NewEmail(contact)
 		if err != nil {
 			return nil, fmt.Errorf("campaign.contacts[%d]: %w", i, err)
 		}
@@ -101,7 +101,7 @@ func buildCampaign(
 		seen[key] = struct{}{}
 		contactsVo = append(contactsVo, *contactVo)
 	}
-	contentVo, err := vo.NewEmailContent(content)
+	contentVo, err := vo.NewMessageContent(content)
 	if err != nil {
 		return nil, fmt.Errorf("campaign.content: %w", err)
 	}
