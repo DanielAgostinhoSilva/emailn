@@ -1,11 +1,15 @@
 package campaign
 
 import (
+	"bytes"
 	"context"
 	"emailn/internal/commons/application"
 	"emailn/internal/commons/domain"
 	"emailn/internal/domain/campaign"
+	"encoding/json"
 	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
@@ -16,14 +20,17 @@ type CreateCampaignUseCaseSuite struct {
 	suite.Suite
 	ctx        context.Context
 	repository *RepositoryMock
+	logs       *bytes.Buffer
 	useCase    *CreateCampaignUseCase
 }
 
-// Roda antes de cada teste: mock e caso de uso novos, sem expectativas de testes anteriores
+// Roda antes de cada teste: mock, logs e caso de uso novos, sem resíduos de testes anteriores
 func (s *CreateCampaignUseCaseSuite) SetupTest() {
 	s.ctx = context.Background()
 	s.repository = new(RepositoryMock)
-	useCase, err := NewCreateCampaignUseCase(s.repository)
+	s.logs = new(bytes.Buffer)
+	logger := slog.New(slog.NewJSONHandler(s.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	useCase, err := NewCreateCampaignUseCase(s.repository, logger)
 	s.Require().NoError(err)
 	s.useCase = useCase
 }
@@ -39,6 +46,28 @@ func (s *CreateCampaignUseCaseSuite) validInput() Input {
 		Contacts: []string{"a@example.com", "b@example.com"},
 		Content:  "Hello",
 	}
+}
+
+// logEntries devolve as linhas de log JSON gravadas durante o teste
+func (s *CreateCampaignUseCaseSuite) logEntries() []map[string]any {
+	var entries []map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(s.logs.String()), "\n") {
+		if line == "" {
+			continue
+		}
+		var entry map[string]any
+		s.Require().NoError(json.Unmarshal([]byte(line), &entry))
+		entries = append(entries, entry)
+	}
+	return entries
+}
+
+func (s *CreateCampaignUseCaseSuite) logMessages() []string {
+	var messages []string
+	for _, entry := range s.logEntries() {
+		messages = append(messages, entry["msg"].(string))
+	}
+	return messages
 }
 
 func (s *CreateCampaignUseCaseSuite) TestShouldCreateNewValidCampaign() {
@@ -62,6 +91,51 @@ func (s *CreateCampaignUseCaseSuite) TestShouldCreateNewValidCampaign() {
 	s.Require().NotNil(saved)
 	s.NotEmpty(output.ID)
 	s.Equal(saved.Id().Value(), output.ID)
+}
+
+func (s *CreateCampaignUseCaseSuite) TestShouldLogOnlyCampaignCreatedEvent() {
+	// Os logs técnicos (início, fim, erros) são do decorator application.WithLogging;
+	// o caso de uso registra apenas o evento de negócio, mesmo com o logger em debug.
+	input := s.validInput()
+	s.repository.On("Save", s.ctx, mock.Anything).Return(nil).Once()
+
+	output, err := s.useCase.Execute(s.ctx, input)
+
+	s.Require().NoError(err)
+	s.Require().Equal([]string{"campaign created"}, s.logMessages())
+	created := s.logEntries()[0]
+	s.Equal("INFO", created["level"])
+	s.Equal("CreateCampaign", created["use_case"])
+	s.Equal(output.ID, created["campaign_id"])
+	s.EqualValues(len(input.Contacts), created["contacts_count"])
+}
+
+func (s *CreateCampaignUseCaseSuite) TestShouldNotLogWhenCreationFails() {
+	s.repository.On("Save", s.ctx, mock.Anything).Return(errors.New("database unavailable")).Once()
+
+	_, err := s.useCase.Execute(s.ctx, s.validInput())
+
+	s.Require().Error(err)
+	s.Empty(s.logMessages())
+}
+
+func (s *CreateCampaignUseCaseSuite) TestInputLogValueHidesContactsAndContent() {
+	input := s.validInput()
+	input.Content = "secret campaign body"
+	logger := slog.New(slog.NewJSONHandler(s.logs, nil))
+
+	logger.Info("input", "input", input)
+
+	s.Require().Len(s.logEntries(), 1)
+	s.Equal(map[string]any{
+		"name":           input.Name,
+		"contacts_count": float64(len(input.Contacts)),
+		"content_length": float64(len(input.Content)),
+	}, s.logEntries()[0]["input"])
+	for _, contact := range input.Contacts {
+		s.NotContains(s.logs.String(), contact)
+	}
+	s.NotContains(s.logs.String(), input.Content)
 }
 
 func (s *CreateCampaignUseCaseSuite) TestShouldNotSaveWhenInputIsInvalid() {
@@ -94,10 +168,17 @@ func (s *CreateCampaignUseCaseSuite) TestShouldReturnErrorWhenRepositoryFails() 
 }
 
 func (s *CreateCampaignUseCaseSuite) TestNewCreateCampaignUseCaseRejectsNilRepository() {
-	useCase, err := NewCreateCampaignUseCase(nil)
+	useCase, err := NewCreateCampaignUseCase(nil, slog.New(slog.DiscardHandler))
 
 	s.Nil(useCase)
 	s.EqualError(err, "repository is required")
+}
+
+func (s *CreateCampaignUseCaseSuite) TestNewCreateCampaignUseCaseRejectsNilLogger() {
+	useCase, err := NewCreateCampaignUseCase(s.repository, nil)
+
+	s.Nil(useCase)
+	s.EqualError(err, "logger is required")
 }
 
 func TestCreateCampaignUseCaseSuite(t *testing.T) {
