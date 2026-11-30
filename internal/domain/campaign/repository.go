@@ -1,5 +1,7 @@
 package campaign
 
+import "context"
+
 type Repository interface {
-	Save(campaign *Campaign) error
+	Save(ctx context.Context, campaign *Campaign) error
 }
