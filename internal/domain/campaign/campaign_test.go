@@ -1,6 +1,7 @@
 package campaign
 
 import (
+	"emailn/internal/commons/domain"
 	"testing"
 	"time"
 
@@ -53,6 +54,7 @@ func (s *CampaignSuite) TestNewCampaignRejectsInvalidValues() {
 			campaign, err := NewCampaign(test.campaignName, test.contacts, test.content)
 			s.Nil(campaign)
 			s.Require().EqualError(err, test.error)
+			s.ErrorIs(err, domain.ErrValidation)
 		})
 	}
 }
@@ -123,6 +125,7 @@ func (s *CampaignSuite) TestRestoreCampaignRejectsInvalidValues() {
 			campaign, err := RestoreCampaign(test.id, test.campaignName, test.contacts, test.content, createdAt, test.updatedAt)
 			s.Nil(campaign)
 			s.Require().EqualError(err, test.error)
+			s.ErrorIs(err, domain.ErrValidation)
 		})
 	}
 }

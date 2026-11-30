@@ -1,8 +1,8 @@
 package campaign
 
 import (
+	"emailn/internal/commons/domain"
 	"emailn/internal/commons/domain/vo"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -63,7 +63,7 @@ func RestoreCampaign(
 	updatedAt time.Time,
 ) (*Campaign, error) {
 	if updatedAt.Before(createdAt) {
-		return nil, errors.New("campaign.updatedAt: cannot be before createdAt")
+		return nil, domain.NewValidationError("campaign.updatedAt: cannot be before createdAt")
 	}
 	return buildCampaign(id, name, contacts, content, createdAt.UTC(), updatedAt.UTC())
 }
@@ -85,7 +85,7 @@ func buildCampaign(
 		return nil, fmt.Errorf("campaign.name: %w", err)
 	}
 	if len(contacts) == 0 {
-		return nil, errors.New("campaign.contacts: at least one contact is required")
+		return nil, domain.NewValidationError("campaign.contacts: at least one contact is required")
 	}
 	contactsVo := make([]vo.Contact, 0, len(contacts))
 	seen := make(map[string]struct{}, len(contacts))
@@ -96,7 +96,7 @@ func buildCampaign(
 		}
 		key := strings.ToLower(contactVo.Value())
 		if _, exists := seen[key]; exists {
-			return nil, fmt.Errorf("campaign.contacts[%d]: duplicate contact", i)
+			return nil, domain.NewValidationError(fmt.Sprintf("campaign.contacts[%d]: duplicate contact", i))
 		}
 		seen[key] = struct{}{}
 		contactsVo = append(contactsVo, *contactVo)

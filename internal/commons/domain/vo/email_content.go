@@ -1,6 +1,6 @@
 package vo
 
-import "errors"
+import "emailn/internal/commons/domain"
 
 type EmailContent struct {
 	value string
@@ -12,7 +12,7 @@ func (e EmailContent) Value() string {
 
 func NewEmailContent(value string) (*EmailContent, error) {
 	if value == "" {
-		return nil, errors.New("email content is required")
+		return nil, domain.NewValidationError("email content is required")
 	}
 
 	return &EmailContent{value: value}, nil

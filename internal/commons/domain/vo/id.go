@@ -1,6 +1,6 @@
 package vo
 
-import "errors"
+import "emailn/internal/commons/domain"
 
 type ID struct {
 	value string
@@ -12,7 +12,7 @@ func (I ID) Value() string {
 
 func NewID(value string) (*ID, error) {
 	if value == "" {
-		return nil, errors.New("id is required")
+		return nil, domain.NewValidationError("id is required")
 	}
 	return &ID{value: value}, nil
 }
