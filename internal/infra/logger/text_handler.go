@@ -2,7 +2,6 @@ package logger
 
 import (
 	"context"
-	"emailn/internal/commons/correlation"
 	"emailn/internal/commons/worker"
 	"fmt"
 	"io"
@@ -12,14 +11,16 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"go.opentelemetry.io/otel/trace"
 )
 
 // Formato de cada linha:
 //
-//	HH:MM:SS [correlation-id] [worker] LEVEL mensagem chave=valor ...
+//	HH:MM:SS [trace-id] [worker] LEVEL mensagem chave=valor ...
 //
-// Os trechos [correlation-id] e [worker] só aparecem quando o contexto do log
-// tem esses valores (ver pacotes correlation e worker).
+// Os trechos [trace-id] e [worker] só aparecem quando o contexto do log
+// tem esses valores (trace do OpenTelemetry e pacote worker).
 const textTimeFormat = "15:04:05"
 
 const (
@@ -79,8 +80,8 @@ func (h *textHandler) Handle(ctx context.Context, r slog.Record) error {
 		b.WriteString(h.colorize(ansiFaint, r.Time.Format(textTimeFormat)))
 		b.WriteByte(' ')
 	}
-	if id, ok := correlation.ID(ctx); ok {
-		b.WriteString(h.colorize(ansiCyan, "["+id+"]"))
+	if sc := trace.SpanContextFromContext(ctx); sc.IsValid() {
+		b.WriteString(h.colorize(ansiCyan, "["+sc.TraceID().String()+"]"))
 		b.WriteByte(' ')
 	}
 	if name, ok := worker.Name(ctx); ok {
@@ -182,18 +183,19 @@ func needsQuoting(text string) bool {
 }
 
 // contextHandler adiciona a outro handler os atributos que vêm do contexto
-// (correlation_id e worker, quando existirem). Usado no JSON de produção.
+// (trace_id, span_id e worker, quando existirem). Usado no JSON de produção.
 type contextHandler struct {
 	slog.Handler
 }
 
 func (h contextHandler) Handle(ctx context.Context, r slog.Record) error {
-	id, hasID := correlation.ID(ctx)
+	sc := trace.SpanContextFromContext(ctx)
+	hasTrace := sc.IsValid()
 	name, hasName := worker.Name(ctx)
-	if hasID || hasName {
+	if hasTrace || hasName {
 		r = r.Clone()
-		if hasID {
-			r.AddAttrs(slog.String("correlation_id", id))
+		if hasTrace {
+			r.AddAttrs(slog.String("trace_id", sc.TraceID().String()), slog.String("span_id", sc.SpanID().String()))
 		}
 		if hasName {
 			r.AddAttrs(slog.String("worker", name))

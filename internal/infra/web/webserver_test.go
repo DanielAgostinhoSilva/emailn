@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"emailn/internal/commons/correlation"
 	"emailn/internal/commons/domain"
 	"emailn/internal/infra/web/middleware"
 	"emailn/internal/infra/web/router"
@@ -15,6 +14,10 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/suite"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/trace/noop"
 )
 
 type fakeRoutes struct {
@@ -24,7 +27,7 @@ type fakeRoutes struct {
 
 func (f *fakeRoutes) RegisterRoutes(r router.Router) {
 	r.Get("/items", func(w http.ResponseWriter, r *http.Request) error {
-		id, _ := correlation.ID(r.Context())
+		id := trace.SpanContextFromContext(r.Context()).TraceID().String()
 		_, err := io.WriteString(w, id)
 		return err
 	})
@@ -66,15 +69,23 @@ type ServerSuite struct {
 	server *Server
 }
 
+func (s *ServerSuite) SetupSuite() {
+	otel.SetTracerProvider(sdktrace.NewTracerProvider())
+}
+
+func (s *ServerSuite) TearDownSuite() {
+	otel.SetTracerProvider(noop.NewTracerProvider())
+}
+
 func (s *ServerSuite) SetupTest() {
 	s.routes = &fakeRoutes{started: make(chan struct{}), release: make(chan struct{})}
 	s.server = NewServer("127.0.0.1:0", slog.New(slog.DiscardHandler), s.routes)
 }
 
-func (s *ServerSuite) request(method, path, id string) *httptest.ResponseRecorder {
+func (s *ServerSuite) request(method, path, traceparent string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
-	if id != "" {
-		req.Header.Set(middleware.CorrelationIDHeader, id)
+	if traceparent != "" {
+		req.Header.Set(middleware.TraceparentHeader, traceparent)
 	}
 	rec := httptest.NewRecorder()
 	s.server.http.Handler.ServeHTTP(rec, req)
@@ -111,21 +122,21 @@ func (s *ServerSuite) TestPanicBecomes500() {
 	s.Equal(http.StatusInternalServerError, s.request(http.MethodGet, "/panic", "").Code)
 }
 
-func (s *ServerSuite) TestKeepsValidCorrelationID() {
-	rec := s.request(http.MethodGet, "/items", "abc-123")
+func (s *ServerSuite) TestContinuesTraceFromRequest() {
+	traceID := "4bf92f3577b34da6a3ce929d0e0e4736"
 
-	s.Equal("abc-123", rec.Header().Get(middleware.CorrelationIDHeader))
-	s.Equal("abc-123", rec.Body.String())
+	rec := s.request(http.MethodGet, "/items", "00-"+traceID+"-00f067aa0ba902b7-01")
+
+	s.Equal(traceID, rec.Body.String())
+	s.Contains(rec.Header().Get(middleware.TraceResponseHeader), traceID)
 }
 
-func (s *ServerSuite) TestReplacesMissingOrUnsafeCorrelationID() {
-	for _, id := range []string{"", "abc\nfake log", "has space"} {
-		rec := s.request(http.MethodGet, "/items", id)
+func (s *ServerSuite) TestCreatesTraceWhenRequestHasNone() {
+	rec := s.request(http.MethodGet, "/items", "")
 
-		s.NotEmpty(rec.Body.String())
-		s.NotEqual(id, rec.Body.String())
-		s.Equal(rec.Body.String(), rec.Header().Get(middleware.CorrelationIDHeader))
-	}
+	s.Len(rec.Body.String(), 32)
+	s.NotEqual("00000000000000000000000000000000", rec.Body.String())
+	s.Contains(rec.Header().Get(middleware.TraceResponseHeader), rec.Body.String())
 }
 
 func (s *ServerSuite) TestStartReturnsErrorWhenPortIsInUse() {

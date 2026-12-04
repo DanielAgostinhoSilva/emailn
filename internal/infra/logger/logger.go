@@ -3,10 +3,10 @@
 // Em produção os logs saem em JSON (para ferramentas como Datadog, Loki, ELK).
 // Nos demais ambientes saem em texto colorido, no formato:
 //
-//	HH:MM:SS [correlation-id] [worker] LEVEL mensagem chave=valor ...
+//	HH:MM:SS [trace-id] [worker] LEVEL mensagem chave=valor ...
 //
-// Nos dois formatos o correlation id e o nome do worker (pacotes correlation e
-// worker) são incluídos automaticamente quando existirem no contexto.
+// Nos dois formatos o trace id do OpenTelemetry e o nome do worker (pacote worker)
+// são incluídos automaticamente quando existirem no contexto.
 package logger
 
 import (

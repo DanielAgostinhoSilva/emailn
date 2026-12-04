@@ -33,8 +33,8 @@ type Server struct {
 func NewServer(addr string, logger *slog.Logger, registrars ...RouteRegistrar) *Server {
 	mux := chi.NewRouter()
 	// O chi exige que os middlewares venham antes das rotas.
-	// A ordem importa: Logger usa o id criado por CorrelationID, e Recoverer usa o Logger.
-	mux.Use(middleware2.CorrelationID, middleware2.Logger(logger), middleware.Recoverer)
+	// A ordem importa: Logger usa o trace criado por OpenTelemetry, e Recoverer usa o Logger.
+	mux.Use(middleware2.OpenTelemetry, middleware2.Logger(logger), middleware.Recoverer)
 
 	for _, registrar := range registrars {
 		registrar.RegisterRoutes(router.New(mux))

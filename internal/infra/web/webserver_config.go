@@ -1,10 +1,13 @@
 package web
 
 import (
+	"context"
 	"emailn/internal/infra/logger"
+	"emailn/internal/infra/telemetry"
 	"emailn/internal/infra/web/routes"
 	"log/slog"
 	"os"
+	"time"
 )
 
 const addr = ":8080"
@@ -17,6 +20,15 @@ func Initialize() error {
 		return err
 	}
 	slog.SetDefault(log)
+
+	shutdownTelemetry := telemetry.Setup()
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := shutdownTelemetry(ctx); err != nil {
+			log.Error("telemetry shutdown failed", "error", err)
+		}
+	}()
 
 	return NewServer(addr, log, initializeRoutes()...).Start()
 }

@@ -22,16 +22,16 @@ func (s *LoggerSuite) logsFor(handler http.HandlerFunc) []map[string]any {
 	log, err := logger.New(logger.Config{Env: logger.EnvProduction, Output: &output})
 	s.Require().NoError(err)
 	req := httptest.NewRequest(http.MethodGet, "/items?token=secret", nil)
-	req.Header.Set(CorrelationIDHeader, "abc-123")
+	req.Header.Set(TraceparentHeader, traceparent)
 
-	CorrelationID(Logger(log)(chimiddleware.Recoverer(handler))).ServeHTTP(httptest.NewRecorder(), req)
+	OpenTelemetry(Logger(log)(chimiddleware.Recoverer(handler))).ServeHTTP(httptest.NewRecorder(), req)
 
 	s.NotContains(output.String(), "secret")
 	var lines []map[string]any
 	for _, line := range bytes.Split(bytes.TrimSpace(output.Bytes()), []byte("\n")) {
 		var entry map[string]any
 		s.Require().NoError(json.Unmarshal(line, &entry))
-		s.Equal("abc-123", entry["correlation_id"])
+		s.Equal(incomingTraceID, entry["trace_id"])
 		lines = append(lines, entry)
 	}
 	return lines

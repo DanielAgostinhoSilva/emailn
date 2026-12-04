@@ -10,7 +10,7 @@ import (
 )
 
 // Logger registra cada requisição com o logger da aplicação. Deve vir depois de
-// CorrelationID, para ter o id no contexto, e antes do Recoverer do chi, que usa
+// OpenTelemetry, para ter o trace no contexto, e antes do Recoverer do chi, que usa
 // o mesmo formatador para registrar panics.
 func Logger(logger *slog.Logger) func(http.Handler) http.Handler {
 	return chimiddleware.RequestLogger(logFormatter{logger: logger})

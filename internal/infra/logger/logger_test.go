@@ -3,7 +3,6 @@ package logger
 import (
 	"bytes"
 	"context"
-	"emailn/internal/commons/correlation"
 	"emailn/internal/commons/worker"
 	"encoding/json"
 	"errors"
@@ -14,6 +13,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/suite"
+	"go.opentelemetry.io/otel/trace"
 )
 
 type LoggerSuite struct {
@@ -50,42 +50,43 @@ func (s *LoggerSuite) TestProductionWritesJSON() {
 	s.Equal("INFO", entry["level"])
 	s.Equal("campaign created", entry["msg"])
 	s.Equal("123", entry["campaign_id"])
-	s.NotContains(entry, "correlation_id")
+	s.NotContains(entry, "trace_id")
 }
 
-func (s *LoggerSuite) TestProductionIncludesCorrelationID() {
+func (s *LoggerSuite) TestProductionIncludesTraceID() {
 	log, err := New(Config{Env: EnvProduction, Output: s.output})
 	s.Require().NoError(err)
-	ctx := correlation.WithID(context.Background(), "abc-123")
+	ctx := withTrace(context.Background())
 
 	log.With("use_case", "X").InfoContext(ctx, "campaign created")
 
 	var entry map[string]any
 	s.Require().NoError(json.Unmarshal(s.output.Bytes(), &entry))
-	s.Equal("abc-123", entry["correlation_id"])
+	s.Equal(testTraceID, entry["trace_id"])
+	s.Equal(testSpanID, entry["span_id"])
 	s.Equal("X", entry["use_case"])
 }
 
-func (s *LoggerSuite) TestTextFormatWithoutCorrelationID() {
+func (s *LoggerSuite) TestTextFormatWithoutTraceID() {
 	s.textLogger("debug").Warn("slow query", "duration_ms", 1200)
 
 	s.Equal("WARN  slow query duration_ms=1200", s.line())
 }
 
-func (s *LoggerSuite) TestTextFormatWithCorrelationID() {
-	ctx := correlation.WithID(context.Background(), "abc-123")
+func (s *LoggerSuite) TestTextFormatWithTraceID() {
+	ctx := withTrace(context.Background())
 
 	s.textLogger("debug").InfoContext(ctx, "campaign created", "campaign_id", "42")
 
-	s.Equal("[abc-123] INFO  campaign created campaign_id=42", s.line())
+	s.Equal("["+testTraceID+"] INFO  campaign created campaign_id=42", s.line())
 }
 
-func (s *LoggerSuite) TestTextFormatWithCorrelationIDAndWorker() {
-	ctx := worker.WithName(correlation.WithID(context.Background(), "abc-123"), "worker-1")
+func (s *LoggerSuite) TestTextFormatWithTraceIDAndWorker() {
+	ctx := worker.WithName(withTrace(context.Background()), "worker-1")
 
 	s.textLogger("debug").InfoContext(ctx, "sending email")
 
-	s.Equal("[abc-123] [worker-1] INFO  sending email", s.line())
+	s.Equal("["+testTraceID+"] [worker-1] INFO  sending email", s.line())
 }
 
 func (s *LoggerSuite) TestTextFormatWithWorkerOnly() {
@@ -99,13 +100,13 @@ func (s *LoggerSuite) TestTextFormatWithWorkerOnly() {
 func (s *LoggerSuite) TestProductionIncludesWorker() {
 	log, err := New(Config{Env: EnvProduction, Output: s.output})
 	s.Require().NoError(err)
-	ctx := worker.WithName(correlation.WithID(context.Background(), "abc-123"), "worker-1")
+	ctx := worker.WithName(withTrace(context.Background()), "worker-1")
 
 	log.InfoContext(ctx, "sending email")
 
 	var entry map[string]any
 	s.Require().NoError(json.Unmarshal(s.output.Bytes(), &entry))
-	s.Equal("abc-123", entry["correlation_id"])
+	s.Equal(testTraceID, entry["trace_id"])
 	s.Equal("worker-1", entry["worker"])
 }
 
@@ -152,12 +153,12 @@ func (s *LoggerSuite) TestTextWritesColorsByDefault() {
 	log, err := New(Config{Output: s.output})
 	s.Require().NoError(err)
 
-	ctx := worker.WithName(correlation.WithID(context.Background(), "abc"), "worker-1")
+	ctx := worker.WithName(withTrace(context.Background()), "worker-1")
 	log.ErrorContext(ctx, "saving campaign failed", "error", errors.New("boom"))
 
 	out := s.output.String()
 	s.Contains(out, ansiRed+"ERROR"+ansiReset)
-	s.Contains(out, ansiCyan+"[abc]"+ansiReset)
+	s.Contains(out, ansiCyan+"["+testTraceID+"]"+ansiReset)
 	s.Contains(out, ansiMagenta+"[worker-1]"+ansiReset)
 	s.Contains(out, ansiRed+"boom"+ansiReset)
 }
@@ -209,4 +210,19 @@ func (s *LoggerSuite) TestInvalidLevelReturnsError() {
 
 func TestLoggerSuite(t *testing.T) {
 	suite.Run(t, new(LoggerSuite))
+}
+
+const (
+	testTraceID = "4bf92f3577b34da6a3ce929d0e0e4736"
+	testSpanID  = "00f067aa0ba902b7"
+)
+
+// withTrace devolve um contexto com um span, como o criado pelo middleware HTTP.
+func withTrace(ctx context.Context) context.Context {
+	traceID, _ := trace.TraceIDFromHex(testTraceID)
+	spanID, _ := trace.SpanIDFromHex(testSpanID)
+	return trace.ContextWithSpanContext(ctx, trace.NewSpanContext(trace.SpanContextConfig{
+		TraceID: traceID,
+		SpanID:  spanID,
+	}))
 }
