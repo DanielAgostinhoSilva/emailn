@@ -1,0 +1,13 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8080:8080" # API
+      - "2345:2345" # Delve: o GoLand conecta aqui
+    environment:
+      LOG_LEVEL: debug
+    # O Delve usa ptrace para controlar a aplicação.
+    cap_add:
+      - SYS_PTRACE
+    security_opt:
+      - seccomp:unconfined

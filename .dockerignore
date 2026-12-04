@@ -1,0 +1,14 @@
+# Só o necessário para compilar vai para a imagem.
+.git
+.githooks
+.idea
+.claude
+docs
+*.md
+Dockerfile
+compose.yaml
+*.exe
+*.test
+*.out
+Makefile
+bin
